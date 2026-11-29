@@ -469,8 +469,8 @@ class T3DSubmodelPropertiesPanel(bpy.types.Panel):
             else:
                 diffuse_r = colors_b.row()
                 diffuse_r.prop(light, "color", text="Diffuse")
-                colors_b.row().label(text="The light is not in the units of the simulator", icon='INFO')
-                colors_b.row().operator(EU07_OT_FreeSpotLightToSimulator.bl_idname)
+                # a light linked from a library, which can't be changed: every other one is in the units
+                colors_b.row().label(text="The light is not in the units of the simulator (linked)", icon='INFO')
 
             self.layout.box().row().prop(self.obj.t3d_properties, "light_only")
 

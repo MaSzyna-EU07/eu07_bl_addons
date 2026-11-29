@@ -20,14 +20,17 @@ class T3DExporter:
         self.remove_name_suffixes = False
         self.use_generated_img_name = False
         self._model_objects = []
-        # names of the exported lights which aren't in the units of the simulator: they go to the model as they did before
-        # them, without their power (HotspotPower), radius and shadows
+        # names of the exported lights which aren't in the units of the simulator (linked from a library, which can't be
+        # changed): they go to the model as they did before them, without their power (HotspotPower), radius and shadows
         self.legacy_lights = []
 
     def export_to_file(self, filepath):
         export_manager = ExportManager(bpy.context.scene.eu07_includes, self.aggregate_includes)
         export_manager.create_buffers()
         export_manager.create_outputs(eu07_tools.t3d.T3DOutput)
+
+        # every spot light goes in the units of the simulator, also one no update of the scene has put in them yet (a script)
+        sim_light.adopt_new_lights()
 
         objects_to_export = list(self._get_objects())
         # the geometry of the model, which shadows its lights or not (ShadeSelf)

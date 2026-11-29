@@ -49,7 +49,8 @@ def register():
             "The colour, the energy and the blend of the spot light are in the units of the simulator "
             "(Diffuse^2.2, HotspotPower, the cosines of the cones), and its radius, falloff and shadows go to the model. "
             "A point light in the units is a point light of the simulator (FalloffAngle 360), not a point of stars. "
-            "Lights made before go to the model as they are"
+            "Every spot light gets it: one added in Blender as it is (its Power gives the HotspotPower), one of a file "
+            "made before with the Diffuse, the cones and the HotspotPower its model had"
         ),
         default=False,
     )
@@ -66,6 +67,12 @@ def register():
     )
 
     bpy.app.handlers.depsgraph_update_post.append(sim_light.on_depsgraph_update)
+    bpy.app.handlers.load_post.append(sim_light.on_load_post)
+    # the add-on enabled with a file open: its lights get the units now, at start the load of the file does it
+    try:
+        sim_light.convert_legacy_lights()
+    except AttributeError:
+        pass
 
     bpy.types.TOPBAR_MT_file_import.append(menu_func_import)
     bpy.types.TOPBAR_MT_file_export.append(menu_func_export)
@@ -74,6 +81,8 @@ def register():
 def unregister():
     if sim_light.on_depsgraph_update in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(sim_light.on_depsgraph_update)
+    if sim_light.on_load_post in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(sim_light.on_load_post)
 
     bpy.types.TOPBAR_MT_file_import.remove(menu_func_import)
     bpy.types.TOPBAR_MT_file_export.remove(menu_func_export)

@@ -65,7 +65,7 @@ class EU07_OT_ExportT3D(bpy.types.Operator, ExportHelper):
             self.report(
                 {'WARNING'},
                 f"{len(exporter.legacy_lights)} light(s) exported without HotspotPower, radius and shadows, not being in "
-                f"the units of the simulator (T3D Properties > Use Simulator Light Units): "
+                f"the units of the simulator (linked from a library): "
                 + ", ".join(exporter.legacy_lights[:10]) + (" ..." if len(exporter.legacy_lights) > 10 else "")
             )
 

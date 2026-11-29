@@ -216,6 +216,8 @@ def update_range(light):
 
 @bpy.app.handlers.persistent
 def on_depsgraph_update(scene, depsgraph):
+    # a spot light added (or one whose type changed to a spot) is in the units of the simulator at once
+    adopt_new_lights()
     for update in depsgraph.updates:
         if isinstance(update.id, bpy.types.Light):
             light = update.id.original
@@ -322,6 +324,43 @@ def convert_legacy_light(light):
         hotspot = math.degrees(light.spot_size * (1 - light.spot_blend))
         set_cones(light, angle_to_cos(falloff), angle_to_cos(hotspot))
     make_simulator_light(light)
+
+
+def _editable_spot(light):
+    """ A spot light of this file which isn't in the units of the simulator yet """
+    return light.type == 'SPOT' and not light.eu07_simulator_light and light.library is None
+
+
+def adopt_light(light):
+    """ Puts a spot light made in Blender (added, appended, or a point of stars turned into a spot) in the units of the
+    simulator as it is: its Power goes to the HotspotPower and its colour to the Diffuse so that the simulator lights the
+    scene as Blender shows it, and its radius, soft falloff and shadows go to the model too """
+    light.eu07_simulator_light = True
+    setup_range(light)
+
+
+def adopt_new_lights():
+    """ Every spot light is in the units of the simulator: the ones not yet are made in Blender since the file was loaded """
+    for light in bpy.data.lights:
+        if _editable_spot(light):
+            adopt_light(light)
+
+
+def convert_legacy_lights():
+    """ The spot lights of a file made before the simulator units get them, and the model the same Diffuse, cones and
+    HotspotPower as before. ShadeSelf stays off, as the model of such a light had none """
+    for light in [light for light in bpy.data.lights if _editable_spot(light)]:
+        convert_legacy_light(light)
+        for obj in bpy.data.objects:
+            if obj.data != light:
+                continue
+            objects = {member for scene in obj.users_scene for member in scene.objects}
+            set_shade_self(obj, objects, False)
+
+
+@bpy.app.handlers.persistent
+def on_load_post(*_args):
+    convert_legacy_lights()
 
 
 def rescale_simulator_lights(ratio):
