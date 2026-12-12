@@ -1,0 +1,134 @@
+name: Release
+
+# Manual-only: builds the Blender extension zip (with submodules) and publishes it as a GitHub release.
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Mark the release as a pre-release"
+        type: boolean
+        default: false
+      draft:
+        description: "Create the release as a draft (publish it manually later)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Check submodules are populated
+        run: |
+          git submodule status --recursive
+          if git submodule status --recursive | grep -q '^-'; then
+            echo "::error::Some submodules were not checked out"
+            exit 1
+          fi
+          test -f eu07_tools/__init__.py || { echo "::error::eu07_tools submodule is empty"; exit 1; }
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read manifest
+        id: manifest
+        run: |
+          python - <<'EOF'
+          import os, tomllib
+          with open("blender_manifest.toml", "rb") as f:
+              manifest = tomllib.load(f)
+          addonId = manifest["id"]
+          version = manifest["version"]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"id={addonId}\n")
+              out.write(f"version={version}\n")
+              out.write(f"tag=v{version}\n")
+              out.write(f"zip={addonId}-{version}.zip\n")
+          print(f"{addonId} {version}")
+          EOF
+
+      - name: Check the tag does not exist yet
+        env:
+          TAG: ${{ steps.manifest.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Tag $TAG already exists - bump 'version' in blender_manifest.toml before releasing"
+            exit 1
+          fi
+
+      - name: Build extension zip
+        env:
+          ZIP_NAME: ${{ steps.manifest.outputs.zip }}
+        run: |
+          mkdir -p dist
+          # Only files tracked by git (including submodules) go into the package,
+          # with blender_manifest.toml at the zip root as Blender extensions require.
+          git ls-files --recurse-submodules -z > dist/files.lst
+          python - <<'EOF'
+          import os, zipfile
+          from pathlib import PurePosixPath
+
+          excludedNames = {".gitignore", ".gitmodules", ".gitattributes"}
+          excludedTopDirs = {".github", "dist"}
+
+          def isExcluded(path):
+              parts = PurePosixPath(path).parts
+              if parts[0] in excludedTopDirs:
+                  return True
+              if "__pycache__" in parts or ".git" in parts:
+                  return True
+              name = parts[-1]
+              return name in excludedNames or name.endswith((".zip", ".blend1", ".pyc"))
+
+          with open("dist/files.lst", "rb") as f:
+              files = sorted(p.decode() for p in f.read().split(b"\0") if p)
+
+          zipPath = os.path.join("dist", os.environ["ZIP_NAME"])
+          count = 0
+          with zipfile.ZipFile(zipPath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+              for path in files:
+                  if isExcluded(path) or not os.path.isfile(path):
+                      continue
+                  zf.write(path, path)
+                  count += 1
+
+          with zipfile.ZipFile(zipPath) as zf:
+              names = set(zf.namelist())
+          assert "blender_manifest.toml" in names, "manifest missing at zip root"
+          assert "__init__.py" in names, "__init__.py missing at zip root"
+          assert "eu07_tools/__init__.py" in names, "eu07_tools submodule missing in zip"
+          print(f"{zipPath}: {count} files")
+          EOF
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.manifest.outputs.id }}-${{ steps.manifest.outputs.version }}
+          path: dist/${{ steps.manifest.outputs.zip }}
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.manifest.outputs.tag }}
+          ZIP_NAME: ${{ steps.manifest.outputs.zip }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          args=(--title "$TAG" --target "$GITHUB_SHA" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
+          if [ "$DRAFT" = "true" ]; then args+=(--draft); fi
+          gh release create "$TAG" "dist/$ZIP_NAME" "${args[@]}"
