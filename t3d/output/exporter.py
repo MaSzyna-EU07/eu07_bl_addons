@@ -19,6 +19,8 @@ class T3DExporter:
         self.embed_skins = False
         self.remove_name_suffixes = False
         self.use_generated_img_name = False
+        # the submodels with their geometry; the EU07M export makes the geometry itself
+        self.build_geometry = True
         self._model_objects = []
         # names of the exported lights which aren't in the units of the simulator (linked from a library, which can't be
         # changed): they go to the model as they did before them, without their power (HotspotPower), radius and shadows
@@ -123,7 +125,8 @@ class T3DExporter:
             builder.set_wire_size()
             builder.set_opacity()
             builder.set_map(embed_skins=self.embed_skins, use_generated_img_name=self.use_generated_img_name)
-            builder.set_geometry(apply_modifiers=self.apply_modifiers)
+            if self.build_geometry:
+                builder.set_geometry(apply_modifiers=self.apply_modifiers)
         elif submodel_type == "FreeSpotLight":
             if not sim_light.is_simulator_light(obj.data):
                 self.legacy_lights.append(obj.name)
@@ -182,10 +185,11 @@ class T3DExporter:
                 embed_skins=self.embed_skins,
                 use_generated_img_name=self.use_generated_img_name
             )
-            builder.set_geometry(
-                material_index=material_slot.slot_index,
-                apply_modifiers=self.apply_modifiers
-            )
+            if self.build_geometry:
+                builder.set_geometry(
+                    material_index=material_slot.slot_index,
+                    apply_modifiers=self.apply_modifiers
+                )
 
             submodels.append(builder.submodel)
 
