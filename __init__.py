@@ -1,4 +1,4 @@
-from . import common, t3d, e3d, scn, material_tools, project, preview, animation_tools, inc, presets, icons
+from . import common, t3d, e3d, eu07m, scn, material_tools, project, preview, animation_tools, inc, presets, icons
 
 
 modules = (
@@ -7,6 +7,7 @@ modules = (
     project,
     t3d,
     e3d,
+    eu07m,
     #scn,
     material_tools,
     animation_tools,
